@@ -1,0 +1,6 @@
+# 本机使用 Rust GNU 工具链（x86_64-pc-windows-gnu）。
+# GNU ld 在包含中文的路径下会报 "cannot open output file ... No such file or directory"，
+# 因此把 cargo 构建目录放到纯英文路径（必须是绝对路径，避免路径里带上中文字符）。
+# 换机器/换目录/换 MSVC 工具链时，可删除本文件或改成任意纯英文绝对路径。
+[build]
+target-dir = "D:/opencode_data/jw-desktop-target"

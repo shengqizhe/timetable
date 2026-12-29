@@ -189,18 +189,56 @@ class JWClient:
         return rows or []
 
 
+def _load_dotenv(path: str) -> Dict[str, str]:
+    """读取 KEY=VALUE 形式的 .env 文件（不存在或读失败时返回空字典）。"""
+    out: Dict[str, str] = {}
+    if not os.path.exists(path):
+        return out
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            for line in f:
+                t = line.strip()
+                if not t or t.startswith("#"):
+                    continue
+                if t.startswith("export "):
+                    t = t[7:].strip()
+                if "=" not in t:
+                    continue
+                k, v = t.split("=", 1)
+                k, v = k.strip(), v.strip()
+                if len(v) >= 2 and ((v[0] == '"' and v[-1] == '"') or (v[0] == "'" and v[-1] == "'")):
+                    v = v[1:-1]
+                elif " #" in v:
+                    v = v.split(" #", 1)[0].rstrip()
+                if k:
+                    out[k] = v
+    except OSError:
+        pass
+    return out
+
+
 def load_config(path: Optional[str] = None) -> Dict[str, str]:
-    """读取 config.json，并允许环境变量 JW_ACCOUNT / JW_PASSWORD / JW_BASE_URL 覆盖。"""
+    """
+    读取配置，优先级（低 -> 高）：
+      默认值 < config.json < 同目录 .env（JW_ACCOUNT / JW_PASSWORD） < 进程环境变量。
+    .env 已被 .gitignore 忽略，不提交到 git。
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
     cfg = {
         "base_url": "https://jw.dmuzs.edu.cn",
         "account": "",
         "password": "",
     }
     if path is None:
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+        path = os.path.join(here, "config.json")
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as f:
             cfg.update({k: v for k, v in json.load(f).items() if v is not None})
+    dotenv = _load_dotenv(os.path.join(here, ".env"))
+    if dotenv.get("JW_ACCOUNT"):
+        cfg["account"] = dotenv["JW_ACCOUNT"]
+    if dotenv.get("JW_PASSWORD"):
+        cfg["password"] = dotenv["JW_PASSWORD"]
     cfg["account"] = os.environ.get("JW_ACCOUNT", cfg["account"])
     cfg["password"] = os.environ.get("JW_PASSWORD", cfg["password"])
     cfg["base_url"] = os.environ.get("JW_BASE_URL", cfg["base_url"])

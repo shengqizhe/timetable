@@ -19,8 +19,11 @@
 
 ```
 代码/
+├── .env                 # 【敏感，不提交 git】教务账号密码 + 发件邮箱 SMTP 配置
+├── .env.example         # .env 模板（可提交）
 ├── config.example.json  # 配置模板：复制为 config.json 并填写学号/密码（未入库）
-├── config.json          # 站点地址、账号、密码（本地文件，已 .gitignore；可用环境变量 JW_ACCOUNT / JW_PASSWORD 覆盖）
+├── config.json          # 仅站点地址（账号密码已移到 .env；本地文件，已 .gitignore）
+├── jw-desktop/          # Rust 桌面程序：课表邮件助手（详见 jw-desktop/README.md）
 ├── jw_api.py            # 纯 requests 的教务接口客户端（登录、菜单、学期、学期课表、周课表、周考试）
 ├── export_schedule.py   # 课表整理与导出：课表网格、明细、JSON、CSV、Excel
 ├── get_schedule.py      # 入口 1：调接口抓课表并校验、导出、打印结论
@@ -33,7 +36,10 @@
     ├── 周课表查询截图.png
     ├── 课表_学期.xlsx      # Sheet: 学期课表(网格) / 课程明细 / 周课表(第18周) / 周课表明细 / 第18周考试 / 汇总
     ├── 课表_学期.csv       # 学期课表明细（UTF-8-SIG，Excel 可直接打开）
-    └── 课表_学期.json      # 原始接口返回 + 元信息
+    ├── 课表_学期.json      # 原始接口返回 + 元信息
+    ├── 桌面程序界面.png     # Rust 桌面程序界面截图
+    ├── 邮件预览_第18周.png  # 邮件 HTML 渲染预览（课程卡 + 考试卡）
+    ├── 邮件预览_第19周.png / .html  # 下周（第19周）邮件预览
 ```
 
 ## 运行
@@ -56,7 +62,16 @@ python get_schedule.py --week 8
 python get_schedule.py --term 202601 --outdir 输出
 ```
 
-首次使用请将 `config.example.json` 复制为 `config.json` 并填写学号、密码。账号密码默认读取 `config.json`，也可用参数 `--account/--password` 或环境变量 `JW_ACCOUNT/JW_PASSWORD` 传入。
+账号密码默认读取 `代码\.env` 中的 `JW_ACCOUNT` / `JW_PASSWORD`（模板见 `.env.example`，`.env` 已被 `.gitignore` 忽略、不会提交到 git），也可用参数 `--account/--password` 或环境变量 `JW_ACCOUNT/JW_PASSWORD` 传入；`config.json` 只保留站点地址。
+
+## Rust 桌面程序（课表邮件助手）
+
+位于 `jw-desktop/`，已编译好的 release 单文件程序：`jw-desktop\jw-desktop.exe`（约 5.4 MB）。
+
+- 界面：账号（学号）、密码（来自 `.env`，不落盘）、邮箱（收件人）、开学时间（本地保存，用于推算下周周次）；点击「获取课表并发送邮件」一步完成。
+- 邮件内容：**大连医科大学中山学院 + 学生姓名 + 学号 + 专业班级 + 下周课表 HTML**（表格 + 内联 CSS），通过 `.env` 中配置的 QQ 邮箱 SMTP 发送。
+- 敏感配置（教务账号密码、发件邮箱 `SMTP_USER` / `SMTP_PASS`）统一放在 `代码\.env`（不提交 git）；模板见 `代码\.env.example`。
+- 详细说明、编译方法、CLI 测试参数见 `jw-desktop/README.md`。
 
 ## 接口逆向说明（来自前端 `app.js`）
 
@@ -94,5 +109,5 @@ python get_schedule.py --term 202601 --outdir 输出
 
 ## 注意
 
-- `config.json` 里含明文密码，请勿把此目录随意公开或提交到公共仓库。
+- `.env` 里含明文密码与 SMTP 授权码，已被 `.gitignore` 忽略，请勿提交到公共仓库或外发；需要分享时使用 `.env.example`。
 - 站点证书链在部分环境不完整，`requests`/Playwright 均关闭了证书校验。
