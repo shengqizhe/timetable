@@ -5,73 +5,6 @@
 - **`课表邮件助手.exe`**（Rust 桌面程序，根目录）：输入账号 / 密码 / 收件邮箱 / 开学时间，一键获取**下周课表**并渲染成 HTML 邮件发送到收件邮箱。
 - **Python 脚本**（`代码/`）：接口验证、学期课表抓取导出（Excel / CSV / JSON）、真实浏览器登录截图。
 
-## 目录结构
-
-```
-20261229-课表/                      # 项目根目录：非代码文件都放这里
-├── .env                           # 【敏感，不提交 git】教务账号密码 + 发件邮箱 SMTP 配置
-├── .env.example                   # .env 模板（可提交）
-├── .gitignore
-├── .github/workflows/build.yml    # GitHub Actions：自动测试、构建 Windows exe，打 v* 标签自动发 Release
-├── 课表邮件助手.exe                # Rust 桌面程序 release 版（单文件，约 5.4 MB）
-├── README.md
-├── 输出/                           # 运行产物（含个人信息，默认不入库）
-│   ├── 首页截图.png / 学期课表查询截图.png / 周课表查询截图.png
-│   ├── 课表_学期.xlsx / .csv / .json
-│   ├── 桌面程序界面.png / 日期选择器弹窗.png
-│   └── 邮件预览_第18周.png / 邮件预览_第19周.png / .html
-└── 代码/                           # 所有源代码
-    ├── .gitignore
-    ├── jw-desktop/                # Rust 桌面程序源码
-    │   ├── Cargo.toml / Cargo.lock
-    │   ├── .cargo/config.toml     # 本机构建目录配置（纯英文路径）
-    │   └── src/
-    │       ├── main.rs            # 入口：GUI（eframe/egui）+ CLI 模式；界面、自绘日历、字体
-    │       ├── config.rs          # 加载 .env，SMTP 发件配置
-    │       ├── settings.rs        # 本地设置（%APPDATA%\jw-timetable\settings.json）
-    │       ├── api.rs             # 教务接口：登录、学期、学生信息、周课表、周考试
-    │       ├── timetable.rs       # 数据模型、JSON 解析、周次推算（含单元测试）、课表网格
-    │       ├── html.rs            # 邮件 HTML（内联 CSS 表格）+ 纯文本兜底
-    │       ├── mail.rs            # lettre 发送 SMTP 邮件
-    │       └── pipeline.rs        # 完整业务流程编排 + 入参校验
-    ├── jw_api.py                  # requests 版教务接口客户端
-    ├── export_schedule.py         # 课表整理与导出：JSON / CSV / Excel（含网格 Sheet）
-    ├── get_schedule.py            # 抓取学期课表、周课表、周考试并校验导出
-    ├── screenshot.py              # Playwright 驱动本机 Chrome 登录并截图
-    └── run_all.py                 # 一键执行 screenshot.py + get_schedule.py
-```
-
-> 编译缓存目录不在项目内：GNU ld 无法往含中文的路径写文件，`代码/jw-desktop/.cargo/config.toml` 把 cargo 的 `target-dir` 设为 `D:/opencode_data/jw-desktop-target`；另有一个从 MSYS2 镜像取的最小 binutils 放在 `D:\opencode_data\mingw-tools`（提供 `as.exe` 给 Rust 的 dlltool 调用）。
-
-## 敏感配置 `.env`（不提交 git）
-
-`.env` 放在**根目录**，桌面程序和 Python 脚本都会自动找到它（模板见 `.env.example`）。项目 `.gitignore` 已忽略 `.env`、`.env.*`，只保留 `.env.example`。
-
-```dotenv
-# 教务系统账号密码
-JW_ACCOUNT=你的学号
-JW_PASSWORD=你的教务密码
-
-# 发件邮箱（QQ 邮箱 SMTP）
-SMTP_HOST=smtp.qq.com
-SMTP_PORT=465
-SMTP_USER=你的发件邮箱@qq.com
-SMTP_PASS=你的SMTP授权码
-SMTP_FROM_NAME=课表邮件助手
-```
-
-| 变量 | 说明 |
-| --- | --- |
-| `JW_ACCOUNT` | 教务系统账号（学号） |
-| `JW_PASSWORD` | 教务系统密码 |
-| `SMTP_HOST` / `SMTP_PORT` | SMTP 服务器，默认 `smtp.qq.com` / `465`（SSL） |
-| `SMTP_USER` | 发件邮箱地址（仅用于 SMTP 登录认证） |
-| `SMTP_PASS` | 发件邮箱的 SMTP 授权码（QQ 邮箱是授权码，不是登录密码） |
-| `SMTP_FROM_NAME` | 发件人显示名，默认「课表邮件助手」 |
-
-- 查找顺序：环境变量 `JW_ENV_FILE` → 当前工作目录及其上级目录的 `.env` → 程序所在目录及其上级目录的 `.env`（最多 5 层）；进程环境变量里已有的键不会被 `.env` 覆盖。
-- 分发时把 `.env` 放在 exe 同目录即可。
-
 ## 桌面程序：课表邮件助手
 
 ### 使用
@@ -120,49 +53,6 @@ cargo build --release             # 产物：D:\opencode_data\jw-desktop-target\
 Copy-Item D:\opencode_data\jw-desktop-target\release\jw-desktop.exe ..\..\课表邮件助手.exe -Force
 ```
 
-### GitHub Actions 自动构建 / 发布
-
-工作流文件：`.github/workflows/build.yml`（Windows runner + MSVC 工具链，不影响本地 GNU 工具链）。
-
-| 触发条件 | 执行内容 |
-| --- | --- |
-| push 到 `main` / `dev`、向 `main` / `dev` 提 PR、手动 `workflow_dispatch` | `cargo test --locked` → `cargo build --release --locked` → 打包 `课表邮件助手.exe` + `.env.example` 为 `课表邮件助手-windows-x64.zip` → 上传为 Actions Artifact（名称 `jw-desktop-windows-x64`，保留 30 天） |
-| 推送 `v` 开头的标签（如 `v0.1.0`） | 在上述构建基础上自动创建 GitHub Release，并把 zip 作为 Release 附件上传（release notes 自动生成） |
-
-说明：
-- CI 中通过环境变量 `CARGO_TARGET_DIR=target` 覆盖 `.cargo/config.toml` 里本机专用的 `target-dir`（`D:/opencode_data/...`），构建缓存由 `Swatinem/rust-cache@v2` 管理。
-- 构建产物只包含 exe 与 `.env.example`，**不包含 `.env`、`输出/`** 等敏感/个人信息。
-- 发布新版本：
-  ```powershell
-  git tag v0.1.0
-  git push origin v0.1.0
-  ```
-  然后到 GitHub 仓库的 **Actions** 页面查看构建进度，**Releases** 页面下载 `课表邮件助手-windows-x64.zip`。
-
-## Python 脚本（`代码/`）
-
-依赖：Python 3.10+、`requests`、`openpyxl`、`playwright`，本机已安装 Chrome。
-
-```powershell
-cd 代码
-
-# 一键：登录截图 + 抓取课表并导出到 根目录/输出
-python run_all.py
-
-# 只截图（--headed 可看到浏览器窗口）
-python screenshot.py
-python screenshot.py --headed
-
-# 只抓课表（可指定学期 / 周次 / 输出目录）
-python get_schedule.py
-python get_schedule.py --week 8
-python get_schedule.py --term 202601 --outdir ..\输出
-```
-
-- 账号密码默认读取根目录 `.env` 的 `JW_ACCOUNT` / `JW_PASSWORD`，也可用 `--account/--password` 或进程环境变量传入。
-- 脚本默认把结果写到 `根目录/输出/`。
-- 登录页验证码是前端用 canvas 随机生成并画出来的（不是后端图形验证码接口），`screenshot.py` 通过 `#loginContainer.__vue__.code` 读取明文后填入弹窗；登录后页面有 `/api/ws` 长轮询，所以不能等 `networkidle`。
-
 ## 接口逆向说明（来自前端 `app.js`）
 
 站点是 Vue 低代码 SPA，所有接口都是 `POST https://jw.dmuzs.edu.cn/api/<path>`，响应统一为
@@ -192,13 +82,6 @@ python get_schedule.py --term 202601 --outdir ..\输出
 页面按 `授课类型-星期-节次-课程名-...-教室-特殊时间` 分组并把周次合并显示；Rust 与 Python 两侧都复刻了该合并逻辑。
 
 大节时间对照（来自页面）：1-2节 08:00-09:30；3-4节 09:50-11:20；5-6节 13:20-14:50；7-8节 15:10-16:40；9-10节 17:30-19:00。
-
-## 已验证结果（2026-12-29）
-
-- 登录：使用真实学生账号登录成功，首页/课表页截图见 `输出/`。
-- 学期课表：2026-2027学年第一学期（`term_id=202601`），**204 条**排课记录，合并同课程多周后 **47 个**条目，**15 门**课程。
-- 周课表：第 18 周（2026-12-28 ~ 2027-01-03）2 门课程 + 1 场考试；按开学时间 `2026-08-31` 推算的下周为第 19 周（2027-01-04 ~ 2027-01-10），4 场考试。
-- Rust 单元测试 8/8 通过；release 版 CLI 登录、生成邮件 HTML、SMTP 实际发送成功；GUI 自绘日历选择日期、保存设置实测通过。
 
 ## 注意
 
