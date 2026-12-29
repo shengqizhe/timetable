@@ -12,6 +12,7 @@
 ├── .env                           # 【敏感，不提交 git】教务账号密码 + 发件邮箱 SMTP 配置
 ├── .env.example                   # .env 模板（可提交）
 ├── .gitignore
+├── .github/workflows/build.yml    # GitHub Actions：自动测试、构建 Windows exe，打 v* 标签自动发 Release
 ├── 课表邮件助手.exe                # Rust 桌面程序 release 版（单文件，约 5.4 MB）
 ├── README.md
 ├── 输出/                           # 运行产物（含个人信息，默认不入库）
@@ -118,6 +119,25 @@ cargo test                        # 8 项单元测试：周次推算、邮箱校
 cargo build --release             # 产物：D:\opencode_data\jw-desktop-target\release\jw-desktop.exe
 Copy-Item D:\opencode_data\jw-desktop-target\release\jw-desktop.exe ..\..\课表邮件助手.exe -Force
 ```
+
+### GitHub Actions 自动构建 / 发布
+
+工作流文件：`.github/workflows/build.yml`（Windows runner + MSVC 工具链，不影响本地 GNU 工具链）。
+
+| 触发条件 | 执行内容 |
+| --- | --- |
+| push 到 `main` / `dev`、向 `main` / `dev` 提 PR、手动 `workflow_dispatch` | `cargo test --locked` → `cargo build --release --locked` → 打包 `课表邮件助手.exe` + `.env.example` 为 `课表邮件助手-windows-x64.zip` → 上传为 Actions Artifact（名称 `jw-desktop-windows-x64`，保留 30 天） |
+| 推送 `v` 开头的标签（如 `v0.1.0`） | 在上述构建基础上自动创建 GitHub Release，并把 zip 作为 Release 附件上传（release notes 自动生成） |
+
+说明：
+- CI 中通过环境变量 `CARGO_TARGET_DIR=target` 覆盖 `.cargo/config.toml` 里本机专用的 `target-dir`（`D:/opencode_data/...`），构建缓存由 `Swatinem/rust-cache@v2` 管理。
+- 构建产物只包含 exe 与 `.env.example`，**不包含 `.env`、`输出/`** 等敏感/个人信息。
+- 发布新版本：
+  ```powershell
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
+  然后到 GitHub 仓库的 **Actions** 页面查看构建进度，**Releases** 页面下载 `课表邮件助手-windows-x64.zip`。
 
 ## Python 脚本（`代码/`）
 
