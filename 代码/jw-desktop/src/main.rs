@@ -166,19 +166,18 @@ impl App {
         }
     }
 
+    /// 把界面输入组装成流程参数（预检与真正执行共用）。
+    fn job_input(&self) -> JobInput {
+        JobInput {
+            account: self.account.trim().to_string(),
+            password: self.password.clone(),
+            email: self.email.trim().to_string(),
+            start_date: self.start_date.format("%Y-%m-%d").to_string(),
+        }
+    }
+
     fn precheck(&self) -> Result<(), String> {
-        if self.account.trim().is_empty() {
-            return Err("请填写账号（学号）".into());
-        }
-        if self.password.is_empty() {
-            return Err("请填写密码".into());
-        }
-        if self.email.trim().is_empty() {
-            return Err("请填写收件邮箱".into());
-        }
-        if !pipeline::is_valid_email(self.email.trim()) {
-            return Err(format!("收件邮箱格式不正确：{}", self.email.trim()));
-        }
+        self.job_input().validate()?;
         // 发件邮箱（SMTP）必须已在 .env 中配置
         config::MailConfig::load().map_err(|e| {
             format!("{e}（程序会在当前目录、程序目录及其上级目录查找 .env）")
@@ -200,12 +199,7 @@ impl App {
         self.running = true;
         self.push_log(Level::Info, "开始执行：登录 → 获取下周课表 → 发送邮件".into());
 
-        let input = JobInput {
-            account: self.account.trim().to_string(),
-            password: self.password.clone(),
-            email: self.email.trim().to_string(),
-            start_date: self.start_date.format("%Y-%m-%d").to_string(),
-        };
+        let input = self.job_input();
         let tx = self.tx.clone();
         let ctx_bg = ctx.clone();
         let today = Local::now().date_naive();
@@ -224,12 +218,7 @@ impl App {
 
     fn form_ui(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
-        egui::Frame::default()
-            .fill(c_card())
-            .stroke(egui::Stroke::new(1.0_f32, c_border()))
-            .corner_radius(egui::CornerRadius::same(12))
-            .inner_margin(egui::Margin::same(18))
-            .show(ui, |ui| {
+        card_frame(18).show(ui, |ui| {
                 changed |= input_row(ui, "账号（学号）", "请输入学号", &mut self.account, false);
                 changed |= input_row(ui, "密码", "请输入教务系统密码", &mut self.password, true);
                 changed |= input_row(ui, "邮箱（收件人）", "例如 name@qq.com", &mut self.email, false);
@@ -242,18 +231,14 @@ impl App {
                         .color(c_label()),
                 );
                 let open = self.show_calendar;
-                let trigger = egui::Frame::default()
-                    .fill(if open {
+                let trigger = field_frame(
+                    if open {
                         egui::Color32::from_rgb(236, 243, 253)
                     } else {
                         egui::Color32::from_rgb(247, 249, 252)
-                    })
-                    .stroke(egui::Stroke::new(
-                        1.0_f32,
-                        if open { c_primary() } else { c_border() },
-                    ))
-                    .corner_radius(egui::CornerRadius::same(6))
-                    .inner_margin(egui::Margin::symmetric(10, 6))
+                    },
+                    if open { c_primary() } else { c_border() },
+                )
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
@@ -370,11 +355,7 @@ impl App {
             .order(egui::Order::Foreground)
             .fixed_pos(pos)
             .show(ctx, |ui| {
-                egui::Frame::default()
-                    .fill(c_card())
-                    .stroke(egui::Stroke::new(1.0_f32, c_border()))
-                    .corner_radius(egui::CornerRadius::same(12))
-                    .inner_margin(egui::Margin::same(14))
+                card_frame(14)
                     .shadow(egui::epaint::Shadow {
                         offset: [0, 6],
                         blur: 20,
@@ -543,12 +524,7 @@ impl App {
     }
 
     fn status_ui(&mut self, ui: &mut egui::Ui) {
-        egui::Frame::default()
-            .fill(c_card())
-            .stroke(egui::Stroke::new(1.0_f32, c_border()))
-            .corner_radius(egui::CornerRadius::same(12))
-            .inner_margin(egui::Margin::same(16))
-            .show(ui, |ui| {
+        card_frame(16).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(
                     egui::RichText::new("运行状态")
@@ -593,6 +569,24 @@ impl App {
                     });
             });
     }
+}
+
+/// 白色圆角卡片（表单、状态区、日历弹窗共用）
+fn card_frame(margin: i8) -> egui::Frame {
+    egui::Frame::default()
+        .fill(c_card())
+        .stroke(egui::Stroke::new(1.0_f32, c_border()))
+        .corner_radius(egui::CornerRadius::same(12))
+        .inner_margin(egui::Margin::same(margin))
+}
+
+/// 输入框/选择器外框（账号、密码、邮箱输入框与开学时间选择栏共用）
+fn field_frame(fill: egui::Color32, stroke: egui::Color32) -> egui::Frame {
+    egui::Frame::default()
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0_f32, stroke))
+        .corner_radius(egui::CornerRadius::same(6))
+        .inner_margin(egui::Margin::symmetric(10, 6))
 }
 
 /// 日历顶部的翻页小按钮
@@ -674,11 +668,7 @@ fn input_row(
             .strong()
             .color(c_label()),
     );
-    let resp = egui::Frame::default()
-        .fill(egui::Color32::from_rgb(247, 249, 252))
-        .stroke(egui::Stroke::new(1.0_f32, c_border()))
-        .corner_radius(egui::CornerRadius::same(6))
-        .inner_margin(egui::Margin::symmetric(10, 6))
+    let resp = field_frame(egui::Color32::from_rgb(247, 249, 252), c_border())
         .show(ui, |ui| {
             ui.add_sized(
                 [ui.available_width(), 24.0],

@@ -36,6 +36,44 @@ CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
 TOP = Alignment(horizontal="left", vertical="top", wrap_text=True)
 
 
+DETAIL_HEADERS = ["序号", "学期", "课程名称", "星期", "节次", "周次", "教室", "学分",
+                  "授课类型", "课程类型", "考核方式", "是否主干", "教师", "教学计划ID", "任务ID"]
+
+
+def weekday_name(day: Any, with_num: bool = False) -> str:
+    """day: 1-7（周一=1）；空/无效返回 ""。with_num=True 时输出 '星期一(1)'。"""
+    try:
+        d = int(day)
+    except (TypeError, ValueError):
+        return ""
+    if not 1 <= d <= 7:
+        return ""
+    return f"{WEEKDAYS[d - 1]}({d})" if with_num else WEEKDAYS[d - 1]
+
+
+def room_text(room: Optional[str]) -> str:
+    return room or "无需教室"
+
+
+def _detail_sort_key(r: Dict[str, Any]):
+    return (int(r.get("week_num") or 0), int(r.get("day") or 0),
+            int(r.get("section") or 0), str(r.get("course_name")))
+
+
+def _detail_row(i: int, r: Dict[str, Any], week_mode: bool = False) -> List[Any]:
+    """课程明细的一行（Excel「课程明细」与 CSV 共用同一套字段映射）。"""
+    return [
+        i, r.get("term_id"), r.get("course_name"), weekday_name(r.get("day"), with_num=True),
+        r.get("section"), r.get("week_num"), r.get("room_name") or "", r.get("credit"),
+        TEACH_TYPE.get(str(r.get("teach_type")), r.get("teach_type")),
+        COURSE_TYPE.get(str(r.get("course_type")), r.get("course_type")),
+        EXAM_TYPE.get(str(r.get("exam_type")), r.get("exam_type")),
+        MAIN_FLG.get(str(r.get("main_flg")), r.get("main_flg")),
+        "、".join(_teacher_names(r)) if week_mode else (r.get("teacher_name") or ""),
+        r.get("plan_id"), r.get("task_id"),
+    ]
+
+
 def compress_weeks(weeks: Iterable[int]) -> str:
     """[1,2,3,5,7,8] -> '1-3,5,7-8'"""
     ws = sorted(set(int(w) for w in weeks))
@@ -85,6 +123,16 @@ def _teacher_names(row: Dict[str, Any]) -> List[str]:
     return names
 
 
+def _course_meta_text(e: Dict[str, Any]) -> str:
+    """'学分: 1.5 | 必修 | 考查 | 理论 [| 主干课]'，学期课表与周课表网格共用。"""
+    meta = [f"学分: {e.get('credit')}"]
+    for field, mapping in (("course_type", COURSE_TYPE), ("exam_type", EXAM_TYPE), ("teach_type", TEACH_TYPE)):
+        meta.append(mapping.get(str(e.get(field)), str(e.get(field))))
+    if str(e.get("main_flg")) == "1":
+        meta.append("主干课")
+    return " | ".join(meta)
+
+
 def term_cell_text(e: Dict[str, Any]) -> str:
     lines = []
     wk = compress_weeks(e["weeks"])
@@ -93,15 +141,8 @@ def term_cell_text(e: Dict[str, Any]) -> str:
         remark = f"({e['special_remark']})" if e.get("special_remark") else ""
         special = f" ({e['special_time_start']}-{e['special_time_end']}){remark}"
     lines.append(f"第{wk}周  {e.get('course_name', '')}{special}")
-    room = e.get("room_name") or "无需教室"
-    lines.append(f"教室: {room}")
-    meta = [f"学分: {e.get('credit')}"]
-    for label, mapping in (("课程类型", COURSE_TYPE), ("考核方式", EXAM_TYPE), ("授课类型", TEACH_TYPE)):
-        field = {"课程类型": "course_type", "考核方式": "exam_type", "授课类型": "teach_type"}[label]
-        meta.append(mapping.get(str(e.get(field)), str(e.get(field))))
-    if str(e.get("main_flg")) == "1":
-        meta.append("主干课")
-    lines.append(" | ".join(meta))
+    lines.append(f"教室: {room_text(e.get('room_name'))}")
+    lines.append(_course_meta_text(e))
     return "\n".join(lines)
 
 
@@ -110,14 +151,8 @@ def week_cell_text(e: Dict[str, Any]) -> str:
     teachers = _teacher_names(e)
     if teachers:
         lines.append("教师: " + "、".join(teachers))
-    lines.append("教室: " + (e.get("room_name") or "无需教室"))
-    meta = [f"学分: {e.get('credit')}"]
-    meta.append(COURSE_TYPE.get(str(e.get("course_type")), str(e.get("course_type"))))
-    meta.append(EXAM_TYPE.get(str(e.get("exam_type")), str(e.get("exam_type"))))
-    meta.append(TEACH_TYPE.get(str(e.get("teach_type")), str(e.get("teach_type"))))
-    if str(e.get("main_flg")) == "1":
-        meta.append("主干课")
-    lines.append(" | ".join(meta))
+    lines.append("教室: " + room_text(e.get("room_name")))
+    lines.append(_course_meta_text(e))
     return "\n".join(lines)
 
 
@@ -125,7 +160,7 @@ def exam_cell_text(e: Dict[str, Any]) -> str:
     sec = int(e.get("section") or 0)
     lines = [f"【考试】{e.get('course_name', '')}"]
     lines.append(f"时间: {SECTION_TIMES.get(sec, '')}({SECTION_LABELS.get(sec, '')})")
-    lines.append("教室: " + (e.get("room_name") or "无需教室"))
+    lines.append("教室: " + room_text(e.get("room_name")))
     lines.append(f"考核方式: {e.get('exam_type') or '考试'}")
     return "\n".join(lines)
 
@@ -218,34 +253,21 @@ def _write_grid_sheet(ws, title: str, subtitle: str, entries: List[Dict[str, Any
 
 
 def _write_detail_sheet(ws, rows: List[Dict[str, Any]], week_mode: bool = False):
-    headers = ["序号", "学期", "课程名称", "星期", "节次", "周次", "教室", "学分",
-               "授课类型", "课程类型", "考核方式", "是否主干", "教师", "教学计划ID", "任务ID"]
-    ws.append(headers)
-    _style_header(ws, 1, len(headers))
-    for i, r in enumerate(sorted(rows, key=lambda x: (int(x.get("week_num") or 0), int(x.get("day") or 0),
-                                                      int(x.get("section") or 0), str(x.get("course_name"))) ), 1):
-        ws.append([
-            i, r.get("term_id"), r.get("course_name"),
-            f"{WEEKDAYS[int(r['day']) - 1]}({r['day']})" if r.get("day") else "",
-            r.get("section"), r.get("week_num"), r.get("room_name") or "", r.get("credit"),
-            TEACH_TYPE.get(str(r.get("teach_type")), r.get("teach_type")),
-            COURSE_TYPE.get(str(r.get("course_type")), r.get("course_type")),
-            EXAM_TYPE.get(str(r.get("exam_type")), r.get("exam_type")),
-            MAIN_FLG.get(str(r.get("main_flg")), r.get("main_flg")),
-            "、".join(_teacher_names(r)) if week_mode else (r.get("teacher_name") or ""),
-            r.get("plan_id"), r.get("task_id"),
-        ])
+    ws.append(DETAIL_HEADERS)
+    _style_header(ws, 1, len(DETAIL_HEADERS))
+    for i, r in enumerate(sorted(rows, key=_detail_sort_key), 1):
+        ws.append(_detail_row(i, r, week_mode))
     widths = [6, 9, 34, 11, 6, 6, 30, 7, 9, 9, 9, 9, 18, 18, 20]
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
-    for row in ws.iter_rows(min_row=2, max_row=ws.max_row, max_col=len(headers)):
+    for row in ws.iter_rows(min_row=2, max_row=ws.max_row, max_col=len(DETAIL_HEADERS)):
         for cell in row:
             cell.font = CELL_FONT
             cell.border = BORDER
             cell.alignment = Alignment(vertical="center", wrap_text=True,
                                        horizontal="center" if cell.column in (1, 2, 4, 5, 6, 8, 9, 10, 11, 12) else "left")
     ws.freeze_panes = "A2"
-    ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{ws.max_row}"
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(DETAIL_HEADERS))}{ws.max_row}"
 
 
 def _write_summary_sheet(ws, meta: Dict[str, Any]):
@@ -270,23 +292,12 @@ def _write_summary_sheet(ws, meta: Dict[str, Any]):
 
 
 def detail_to_csv(rows: List[Dict[str, Any]], path: str):
-    headers = ["序号", "学期", "课程名称", "星期", "节次", "周次", "教室", "学分",
-               "授课类型", "课程类型", "考核方式", "是否主干", "教学计划ID"]
+    """学期课表明细 CSV（与 Excel「课程明细」Sheet 使用同一套列与字段映射）。"""
     with open(path, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
-        w.writerow(headers)
-        for i, r in enumerate(sorted(rows, key=lambda x: (int(x.get("week_num") or 0), int(x.get("day") or 0),
-                                                          int(x.get("section") or 0), str(x.get("course_name"))) ), 1):
-            w.writerow([
-                i, r.get("term_id"), r.get("course_name"),
-                WEEKDAYS[int(r["day"]) - 1] if r.get("day") else "",
-                r.get("section"), r.get("week_num"), r.get("room_name") or "", r.get("credit"),
-                TEACH_TYPE.get(str(r.get("teach_type")), r.get("teach_type")),
-                COURSE_TYPE.get(str(r.get("course_type")), r.get("course_type")),
-                EXAM_TYPE.get(str(r.get("exam_type")), r.get("exam_type")),
-                MAIN_FLG.get(str(r.get("main_flg")), r.get("main_flg")),
-                r.get("plan_id"),
-            ])
+        w.writerow(DETAIL_HEADERS)
+        for i, r in enumerate(sorted(rows, key=_detail_sort_key), 1):
+            w.writerow(_detail_row(i, r))
 
 
 def _write_exam_sheet(ws, exams: List[Dict[str, Any]]):
@@ -297,8 +308,7 @@ def _write_exam_sheet(ws, exams: List[Dict[str, Any]]):
     for i, e in enumerate(sorted(exams, key=lambda x: (int(x.get("day") or 0), int(x.get("section") or 0))), 1):
         sec = int(e.get("section") or 0)
         ws.append([
-            i, e.get("term_id"), e.get("course_name"),
-            f"{WEEKDAYS[int(e['day']) - 1]}({e['day']})" if e.get("day") else "",
+            i, e.get("term_id"), e.get("course_name"), weekday_name(e.get("day"), with_num=True),
             f"{SECTION_LABELS.get(sec, sec)}(第{sec}大节)" if sec else "",
             SECTION_TIMES.get(sec, ""), e.get("exam_type") or "考试",
             e.get("room_name") or "", e.get("credit"),

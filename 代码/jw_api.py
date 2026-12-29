@@ -217,10 +217,22 @@ def _load_dotenv(path: str) -> Dict[str, str]:
     return out
 
 
+def _find_dotenv() -> Optional[str]:
+    """查找 .env：JW_ENV_FILE 指定路径 -> 项目根目录（代码/ 的上一级）-> 代码目录。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    explicit = os.environ.get("JW_ENV_FILE")
+    candidates = [explicit] if explicit else []
+    candidates += [os.path.join(os.path.dirname(here), ".env"), os.path.join(here, ".env")]
+    for p in candidates:
+        if p and os.path.exists(p):
+            return p
+    return None
+
+
 def load_config(path: Optional[str] = None) -> Dict[str, str]:
     """
     读取配置，优先级（低 -> 高）：
-      默认值 < config.json < 同目录 .env（JW_ACCOUNT / JW_PASSWORD） < 进程环境变量。
+      默认值 < 可选的 config.json < 项目根目录 .env（JW_ACCOUNT / JW_PASSWORD） < 进程环境变量。
     .env 已被 .gitignore 忽略，不提交到 git。
     """
     here = os.path.dirname(os.path.abspath(__file__))
@@ -234,7 +246,8 @@ def load_config(path: Optional[str] = None) -> Dict[str, str]:
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as f:
             cfg.update({k: v for k, v in json.load(f).items() if v is not None})
-    dotenv = _load_dotenv(os.path.join(here, ".env"))
+    env_path = _find_dotenv()
+    dotenv = _load_dotenv(env_path) if env_path else {}
     if dotenv.get("JW_ACCOUNT"):
         cfg["account"] = dotenv["JW_ACCOUNT"]
     if dotenv.get("JW_PASSWORD"):

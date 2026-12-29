@@ -44,6 +44,27 @@ pub fn is_valid_email(s: &str) -> bool {
     domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.')
 }
 
+impl JobInput {
+    /// 表单校验（界面点击按钮前的预检与流程入口共用同一套规则）。
+    pub fn validate(&self) -> Result<(), String> {
+        let account = self.account.trim();
+        let email = self.email.trim();
+        if account.is_empty() {
+            return Err("请填写账号（学号）".into());
+        }
+        if self.password.is_empty() {
+            return Err("请填写密码".into());
+        }
+        if email.is_empty() {
+            return Err("请填写收件邮箱".into());
+        }
+        if !is_valid_email(email) {
+            return Err(format!("收件邮箱格式不正确：{email}"));
+        }
+        Ok(())
+    }
+}
+
 /// 执行完整流程。`dry_run=true` 时只生成邮件内容不发送（用于测试/预览）。
 pub fn run_job(
     input: &JobInput,
@@ -51,20 +72,9 @@ pub fn run_job(
     dry_run: bool,
     log: &mut dyn FnMut(Level, String),
 ) -> Result<JobOutput, String> {
+    input.validate()?;
     let account = input.account.trim();
     let email = input.email.trim();
-    if account.is_empty() {
-        return Err("请填写账号（学号）".into());
-    }
-    if input.password.is_empty() {
-        return Err("请填写密码".into());
-    }
-    if email.is_empty() {
-        return Err("请填写收件邮箱".into());
-    }
-    if !is_valid_email(email) {
-        return Err(format!("收件邮箱格式不正确：{email}"));
-    }
 
     // 1. 登录
     log(Level::Info, "正在登录教务系统…".into());

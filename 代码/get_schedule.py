@@ -4,7 +4,7 @@
 导出 JSON / CSV / Excel，并在终端打印校验摘要。
 
 用法：
-    python get_schedule.py                 # 使用 config.json 中的账号，输出到 ./输出
+    python get_schedule.py                 # 使用项目根目录 .env 中的账号，输出到 根目录/输出
     python get_schedule.py --week 8        # 指定周次
     python get_schedule.py --outdir D:\\xx  # 指定输出目录
 """
@@ -20,7 +20,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
-from export_schedule import export_all, merge_entries, compress_weeks, WEEKDAYS  # noqa: E402
+from export_schedule import (  # noqa: E402
+    export_all, merge_entries, compress_weeks, weekday_name, room_text,
+)
 from jw_api import JWClient, JWError, load_config  # noqa: E402
 
 
@@ -33,14 +35,14 @@ def main() -> int:
     ap.add_argument("--term", default=None, help="学期 term_id，默认取 default_flg=1 的学期")
     ap.add_argument("--week", type=int, default=None, help="周次，默认按当天日期查当前教学周")
     ap.add_argument("--date", default=None, help="用于判定当前周的日期 YYYY/M/D，默认今天")
-    ap.add_argument("--outdir", default=os.path.join(here, "输出"))
+    ap.add_argument("--outdir", default=os.path.join(os.path.dirname(here), "输出"))
     args = ap.parse_args()
 
     cfg = load_config(args.config)
     account = args.account or cfg["account"]
     password = args.password or cfg["password"]
     if not account or not password:
-        print("缺少账号或密码：请在 config.json 配置，或使用 --account/--password")
+        print("缺少账号或密码：请在项目根目录 .env 中配置 JW_ACCOUNT / JW_PASSWORD，或使用 --account/--password")
         return 2
 
     print("=" * 70)
@@ -124,8 +126,7 @@ def main() -> int:
     print("   周次分布：" + compress_weeks([r.get("week_num") for r in rows if r.get("week_num")]))
     print("   前 8 条记录：")
     for r in sorted(rows, key=lambda x: (int(x.get("week_num") or 0), int(x.get("day") or 0), int(x.get("section") or 0)))[:8]:
-        wd = WEEKDAYS[int(r["day"]) - 1] if r.get("day") else ""
-        print(f"     第{r.get('week_num'):>2}周 {wd} 第{r.get('section')}大节  {r.get('course_name')}  @{r.get('room_name') or '无需教室'}")
+        print(f"     第{r.get('week_num'):>2}周 {weekday_name(r.get('day'))} 第{r.get('section')}大节  {r.get('course_name')}  @{room_text(r.get('room_name'))}")
     if week_rows:
         print(f"   第 {week_num} 周课程：")
         seen = set()
@@ -133,12 +134,10 @@ def main() -> int:
             if week_num in e["weeks"] and e.get("course_name") not in seen:
                 seen.add(e.get("course_name"))
         for r in week_rows:
-            wd = WEEKDAYS[int(r["day"]) - 1] if r.get("day") else ""
             tnames = "、".join(dict.fromkeys(t.get("teacher_name") for t in (r.get("teacher_info") or []) if t.get("teacher_name")))
-            print(f"     {wd} 第{r.get('section')}大节  {r.get('course_name')}  教师:{tnames or '-'}  @{r.get('room_name') or '无需教室'}")
+            print(f"     {weekday_name(r.get('day'))} 第{r.get('section')}大节  {r.get('course_name')}  教师:{tnames or '-'}  @{room_text(r.get('room_name'))}")
         for e in week_exams:
-            wd = WEEKDAYS[int(e["day"]) - 1] if e.get("day") else ""
-            print(f"     {wd} 第{e.get('section')}大节  【考试】{e.get('course_name')}  @{e.get('room_name') or '无需教室'}")
+            print(f"     {weekday_name(e.get('day'))} 第{e.get('section')}大节  【考试】{e.get('course_name')}  @{room_text(e.get('room_name'))}")
 
     print("=" * 70)
     print("6) 导出文件")

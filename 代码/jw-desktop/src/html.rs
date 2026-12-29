@@ -2,8 +2,10 @@
 
 use crate::timetable::{
     build_grid, course_type_label, exam_type_label, teach_type_label, CellItem, CourseSlot,
-    ExamSlot, Grid, NextWeek, StudentInfo, Term, SECTION_LABELS, SECTION_TIMES, WEEKDAY_SHORT,
+    ExamSlot, Grid, NextWeek, StudentInfo, Term, SECTION_LABELS, SECTION_TIMES, WEEKDAY_NAMES,
+    WEEKDAY_SHORT,
 };
+
 pub struct EmailContent {
     pub subject: String,
     pub html: String,
@@ -57,6 +59,16 @@ fn section_time(section_1based: u32) -> String {
         .unwrap_or_default()
 }
 
+/// 教室为空时统一显示「无需教室」
+fn room_text(room: &str) -> &str {
+    if room.is_empty() { "无需教室" } else { room }
+}
+
+/// 空文本统一显示「—」
+fn text_or_dash(s: &str) -> &str {
+    if s.is_empty() { "—" } else { s }
+}
+
 fn course_meta_line(c: &CourseSlot) -> String {
     let mut parts: Vec<String> = Vec::new();
     parts.push(course_type_label(&c.course_type).to_string());
@@ -82,8 +94,7 @@ fn course_card_html(c: &CourseSlot) -> String {
     if !c.teachers.is_empty() {
         info_lines.push(format!("教师：{}", esc(&c.teachers.join("、"))));
     }
-    let room = if c.room.is_empty() { "无需教室" } else { c.room.as_str() };
-    info_lines.push(format!("教室：{}", esc(room)));
+    info_lines.push(format!("教室：{}", esc(room_text(&c.room))));
     info_lines.push(meta.join(" · "));
 
     format!(
@@ -103,7 +114,7 @@ fn exam_card_html(e: &ExamSlot) -> String {
     let label = section_label(e.section);
     let time = section_time(e.section);
     let time_text = if time.is_empty() { label } else { time };
-    let room = if e.room.is_empty() { "无需教室" } else { e.room.as_str() };
+    let room = room_text(&e.room);
     format!(
         "<div style=\"background-color:#fff3e6;border-left:4px solid #e07b1a;border-radius:5px;padding:8px 9px;margin:0 0 6px 0;\">\
 <div style=\"font-size:13px;font-weight:bold;color:#9a4e00;line-height:1.45;\">【考试】{name}</div>\
@@ -206,7 +217,7 @@ pub fn build_email(
     ));
     h.push_str(&format!(
         "<td style=\"padding:4px 0;\"><span style=\"color:#7b8aa0;\">学年学期：</span>{}</td>\n",
-        esc(if term_name.is_empty() { "—" } else { term_name })
+        esc(text_or_dash(term_name))
     ));
     h.push_str("</tr>\n</table>\n");
 
@@ -280,7 +291,7 @@ pub fn build_email(
     // ------------------------------------------------------------ 纯文本
     let mut p = String::new();
     p.push_str(&format!("{}\n{}（{}）\n\n", school, week_title, date_range));
-    p.push_str(&format!("姓名：{}\n学号：{}\n专业班级：{}\n学年学期：{}\n\n", student.name, student.number, class_text, if term_name.is_empty() { "—" } else { term_name }));
+    p.push_str(&format!("姓名：{}\n学号：{}\n专业班级：{}\n学年学期：{}\n\n", student.name, student.number, class_text, text_or_dash(term_name)));
     if is_empty_grid(&grid) {
         p.push_str("下周暂无课程或考试安排。\n");
     } else {
@@ -294,7 +305,7 @@ pub fn build_email(
                             if !c.teachers.is_empty() {
                                 parts.push(format!("教师：{}", c.teachers.join("、")));
                             }
-                            parts.push(format!("教室：{}", if c.room.is_empty() { "无需教室" } else { &c.room }));
+                            parts.push(format!("教室：{}", room_text(&c.room)));
                             let m = course_meta_line(c);
                             if !m.is_empty() {
                                 parts.push(m);
@@ -306,7 +317,7 @@ pub fn build_email(
                                 "{} 【考试】{} | 教室：{} | 考核方式：{}",
                                 section_label(e.section),
                                 e.course_name,
-                                if e.room.is_empty() { "无需教室" } else { &e.room },
+                                room_text(&e.room),
                                 e.exam_type
                             ));
                         }
@@ -317,7 +328,7 @@ pub fn build_email(
                 continue;
             }
             let date = week.monday + chrono::Duration::days(d as i64);
-            p.push_str(&format!("【{} {}】\n", crate::timetable::WEEKDAY_NAMES[d], date.format("%m-%d")));
+            p.push_str(&format!("【{} {}】\n", WEEKDAY_NAMES[d], date.format("%m-%d")));
             for l in lines {
                 p.push_str(&format!("  {}\n", l));
             }

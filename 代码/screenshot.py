@@ -7,7 +7,7 @@
   4. 再打开「学期课表查询」「周课表查询」页面截图，直观验证课表可获取
 
 用法：
-    python screenshot.py                # 无头模式，输出到 ./输出
+    python screenshot.py                # 无头模式，输出到 项目根目录/输出
     python screenshot.py --headed       # 显示浏览器窗口
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ def main() -> int:
     ap.add_argument("--config", default=os.path.join(here, "config.json"))
     ap.add_argument("--account", default=None)
     ap.add_argument("--password", default=None)
-    ap.add_argument("--outdir", default=os.path.join(here, "输出"))
+    ap.add_argument("--outdir", default=os.path.join(os.path.dirname(here), "输出"))
     ap.add_argument("--headed", action="store_true", help="显示浏览器窗口")
     ap.add_argument("--channel", default="chrome", help="chrome / msedge / chromium")
     ap.add_argument("--skip-schedule-pages", action="store_true")
