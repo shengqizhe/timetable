@@ -6,6 +6,7 @@
 
 # Rust 桌面的构建产物与本地设置
 jw-desktop/target/
+jw-desktop/dist/
 jw-desktop/**/*.rs.bk
 jw-desktop/*.exe
 settings.json

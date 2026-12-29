@@ -6,8 +6,9 @@
 # 运行产物：含真实姓名 / 学号 / 课表等个人信息，默认不入库
 输出/
 
-# 编译好的桌面程序
+# 编译好的桌面程序 / 安装包
 *.exe
+dist/
 
 # 本地临时文件
 settings.json
@@ -15,6 +16,7 @@ settings.json
 
 # 代码目录内的构建产物 / 缓存
 代码/jw-desktop/target/
+代码/jw-desktop/dist/
 代码/jw-desktop/**/*.rs.bk
 __pycache__/
 *.pyc

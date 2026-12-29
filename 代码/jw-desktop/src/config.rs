@@ -2,8 +2,9 @@
 //!
 //! `.env` 不提交到 git（见 .gitignore）。查找顺序：
 //!   1. 环境变量 JW_ENV_FILE 指定的文件
-//!   2. 当前工作目录及其上级目录的 .env（最多 5 层）
-//!   3. 程序所在目录及其上级目录的 .env（最多 5 层）
+//!   2. 用户配置目录 `%APPDATA%\jw-timetable\.env`（安装程序写入的位置）
+//!   3. 当前工作目录及其上级目录的 .env（最多 5 层）
+//!   4. 程序所在目录及其上级目录的 .env（最多 5 层）
 //! 已经存在于进程环境变量里的键不会被 .env 覆盖（方便临时用环境变量覆盖）。
 
 use std::path::{Path, PathBuf};
@@ -53,6 +54,12 @@ fn candidate_paths() -> Vec<PathBuf> {
     if let Ok(p) = std::env::var("JW_ENV_FILE") {
         if !p.trim().is_empty() {
             out.push(PathBuf::from(p));
+        }
+    }
+    // 用户配置目录（安装版由安装程序写入）：%APPDATA%\jw-timetable\.env
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        if !appdata.trim().is_empty() {
+            out.push(PathBuf::from(appdata).join("jw-timetable").join(".env"));
         }
     }
     if let Ok(cwd) = std::env::current_dir() {
