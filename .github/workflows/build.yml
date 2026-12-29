@@ -51,15 +51,16 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item "target/release/jw-desktop.exe" "dist/课表邮件助手.exe" -Force
           Copy-Item "../../.env.example" "dist/.env.example" -Force
+          # 压缩包用纯英文文件名（GitHub Release 附件名不支持中文，会被替换成 "-"）
           Compress-Archive -Path "dist/课表邮件助手.exe", "dist/.env.example" `
-            -DestinationPath "dist/课表邮件助手-windows-x64.zip" -Force
+            -DestinationPath "dist/jw-desktop-windows-x64.zip" -Force
           Get-ChildItem dist | Format-Table Name, Length
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: jw-desktop-windows-x64
-          path: 代码/jw-desktop/dist/课表邮件助手-windows-x64.zip
+          path: 代码/jw-desktop/dist/jw-desktop-windows-x64.zip
           if-no-files-found: error
           retention-days: 30
 
