@@ -1,5 +1,6 @@
 //! 本地配置：保存账号、收件邮箱、开学时间（不保存密码）。
-//! 位置：%APPDATA%\jw-timetable\settings.json（取不到 APPDATA 时退回当前目录 settings.json）。
+//! 位置：程序所在目录（安装目录）下的 settings.json，与 .env 一样只随安装目录走，
+//! 不使用 %APPDATA% 等全局目录，保证每个安装目录互不影响。
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -16,10 +17,10 @@ pub struct Settings {
 }
 
 pub fn settings_path() -> PathBuf {
-    match std::env::var("APPDATA") {
-        Ok(dir) if !dir.trim().is_empty() => PathBuf::from(dir).join("jw-timetable").join("settings.json"),
-        _ => PathBuf::from("settings.json"),
-    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("settings.json")))
+        .unwrap_or_else(|| PathBuf::from("settings.json"))
 }
 
 /// 读取本地配置；文件不存在或损坏时返回 None。

@@ -3,7 +3,7 @@
 ; 输出：jw-desktop-setup-x64.exe
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.2.0"
+  #define MyAppVersion "0.3.0"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\..\dist"
@@ -64,6 +64,15 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "立即运行 {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
+[UninstallDelete]
+; 卸载时把程序在安装目录内产生的所有数据文件一并删除，做到彻底卸载
+Type: files; Name: "{app}\.env"
+Type: files; Name: "{app}\.env.bak"
+Type: files; Name: "{app}\settings.json"
+Type: dirifempty; Name: "{app}"
+; 清理旧版本（v0.2.0 及以前）遗留在用户目录的数据
+Type: filesandordirs; Name: "{userappdata}\jw-timetable"
+
 [Code]
 var
   EnvPage: TInputQueryWizardPage;
@@ -72,12 +81,24 @@ procedure InitializeWizard;
 begin
   EnvPage := CreateInputQueryPage(wpSelectTasks,
     '配置教务账号与发件邮箱',
-    '这些信息会写入当前用户配置文件，安装完成后即可直接使用。',
-    '请填写教务系统账号密码和发件邮箱（QQ 邮箱 SMTP）。全部留空则跳过，安装后可手动编辑 %APPDATA%\jw-timetable\.env。');
+    '这些信息只会写入安装目录下的 .env 文件，安装完成后即可直接使用。',
+    '请填写教务系统账号密码和发件邮箱（QQ 邮箱 SMTP）。全部留空则跳过，安装后可手动编辑安装目录下的 .env 文件。');
   EnvPage.Add('教务账号（学号）：', False);
   EnvPage.Add('教务系统密码：', True);
   EnvPage.Add('发件邮箱（QQ 邮箱）：', False);
   EnvPage.Add('发件邮箱 SMTP 授权码：', True);
+end;
+
+procedure RemoveLegacyAppData;
+var
+  LegacyDir: String;
+begin
+  // 旧版本曾把配置保存在 %APPDATA%\jw-timetable，这里在安装时顺手清理，避免残留
+  LegacyDir := ExpandConstant('{userappdata}\jw-timetable');
+  DeleteFile(LegacyDir + '\.env');
+  DeleteFile(LegacyDir + '\.env.bak');
+  DeleteFile(LegacyDir + '\settings.json');
+  RemoveDir(LegacyDir);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -87,14 +108,15 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
+    RemoveLegacyAppData;
     Account  := Trim(EnvPage.Values[0]);
     Password := Trim(EnvPage.Values[1]);
     MailUser := Trim(EnvPage.Values[2]);
     MailPass := Trim(EnvPage.Values[3]);
     if (Account <> '') or (Password <> '') or (MailUser <> '') or (MailPass <> '') then
     begin
-      EnvPath := ExpandConstant('{userappdata}\jw-timetable\.env');
-      ForceDirectories(ExtractFileDir(EnvPath));
+      // 只写入安装目录
+      EnvPath := ExpandConstant('{app}\.env');
       if FileExists(EnvPath) then
         CopyFile(EnvPath, EnvPath + '.bak', False);
       Content := 'JW_ACCOUNT=' + Account + #13#10 +

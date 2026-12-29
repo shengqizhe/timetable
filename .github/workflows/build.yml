@@ -13,8 +13,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # 发版时同步修改这里（以及 tag 名，如 v0.2.0）
-  APP_VERSION: "0.2.0"
+  # 发版时同步修改这里（以及 tag 名，如 v0.3.0）
+  APP_VERSION: "0.3.0"
 
 jobs:
   build-windows:

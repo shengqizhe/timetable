@@ -1,10 +1,9 @@
 //! 敏感配置：从 `.env` 读取教务账号密码与发件邮箱（SMTP）信息。
 //!
 //! `.env` 不提交到 git（见 .gitignore）。查找顺序：
-//!   1. 环境变量 JW_ENV_FILE 指定的文件
-//!   2. 用户配置目录 `%APPDATA%\jw-timetable\.env`（安装程序写入的位置）
-//!   3. 当前工作目录及其上级目录的 .env（最多 5 层）
-//!   4. 程序所在目录及其上级目录的 .env（最多 5 层）
+//!   1. 环境变量 JW_ENV_FILE 指定的文件（仅调试/测试用，可选）
+//!   2. 程序所在目录（即安装目录）下的 `.env`
+//! 只读取安装目录内的配置，不读取用户目录或其它目录，保证每个安装目录互不影响。
 //! 已经存在于进程环境变量里的键不会被 .env 覆盖（方便临时用环境变量覆盖）。
 
 use std::path::{Path, PathBuf};
@@ -51,38 +50,16 @@ fn apply_env_file(path: &Path) -> Result<usize, String> {
 
 fn candidate_paths() -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
+    // 调试/测试用：显式指定 .env 路径（可选）
     if let Ok(p) = std::env::var("JW_ENV_FILE") {
         if !p.trim().is_empty() {
             out.push(PathBuf::from(p));
         }
     }
-    // 用户配置目录（安装版由安装程序写入）：%APPDATA%\jw-timetable\.env
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        if !appdata.trim().is_empty() {
-            out.push(PathBuf::from(appdata).join("jw-timetable").join(".env"));
-        }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        // 当前目录及其上级目录（cargo run 时 cwd 是 jw-desktop，.env 在上一级 代码/ 里）
-        let mut dir = Some(cwd);
-        for _ in 0..5 {
-            if let Some(d) = dir {
-                out.push(d.join(".env"));
-                dir = d.parent().map(|p| p.to_path_buf());
-            } else {
-                break;
-            }
-        }
-    }
+    // 只从程序所在目录（安装目录）读取 .env
     if let Ok(exe) = std::env::current_exe() {
-        let mut dir = exe.parent().map(|p| p.to_path_buf());
-        for _ in 0..5 {
-            if let Some(d) = dir {
-                out.push(d.join(".env"));
-                dir = d.parent().map(|p| p.to_path_buf());
-            } else {
-                break;
-            }
+        if let Some(dir) = exe.parent() {
+            out.push(dir.join(".env"));
         }
     }
     out

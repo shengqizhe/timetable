@@ -180,7 +180,7 @@ impl App {
         self.job_input().validate()?;
         // 发件邮箱（SMTP）必须已在 .env 中配置
         config::MailConfig::load().map_err(|e| {
-            format!("{e}（程序会在当前目录、程序目录及其上级目录查找 .env）")
+            format!("{e}（程序只会在安装目录，即 exe 所在目录查找 .env）")
         })?;
         Ok(())
     }
